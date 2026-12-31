@@ -30,7 +30,7 @@ export let mode3='lobby';
 export function init(cv){
   canvas=cv; R=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'}); R.setClearColor(0,0);
   R.shadowMap.enabled=true; R.shadowMap.type=THREE.PCFShadowMap; dpr=Math.min(2,devicePixelRatio||1);
-  scene=new THREE.Scene(); cam=new THREE.PerspectiveCamera(28,1,1,90); lobby=new THREE.Scene(); lcam=new THREE.PerspectiveCamera(26,1,.5,60);
+  scene=new THREE.Scene(); cam=new THREE.PerspectiveCamera(22,1,1,120); lobby=new THREE.Scene(); lcam=new THREE.PerspectiveCamera(26,1,.5,60);
   sun=new THREE.DirectionalLight(0xffffff,1); sun.castShadow=true; const c=sun.shadow.camera; c.left=c.bottom=-9; c.right=c.top=9; c.near=1; c.far=40; sun.shadow.mapSize.set(1024,1024); sun.shadow.bias=-.002; sun.shadow.normalBias=.02; sun.shadow.radius=2; scene.add(sun,sun.target);
 }
 let filmOn=false, after=null; export const setAfter=f=>after=f; export function setFilm(on){ filmOn=on; if(on){ W=405; H=720; padR=20; padT=110; padB=40; R.setPixelRatio(720/405); R.setSize(W,H,false); } } // 錄短片時改成直式畫面
@@ -204,10 +204,10 @@ function stepDust(t){ if(!dust){ dust=[]; const mt=new THREE.SpriteMaterial({map
 
 /* ---------- 镜头 ---------- */
 export const view={x:7,z:7,tx:7,tz:7,zoom:1,follow:true}; let grab=null;
-const PITCH=52*D;
+const PITCH=57*D, CELLS=7.9; // CELLS：直式手機預設一排看得到幾格。一格大約 48 點寬，手指點得準
 /* 鏡頭範圍：依縮放和畫面大小算。跟到棋盤邊就停，但邊角的格子一定露在按鈕和面板之間 */
-function frame(){ const h=Math.max(120,H-padB-padT), as=W/h, cells=clamp(W/h>1?13.5*Math.min(as,1.5):11.4,8,20)/view.zoom, t=Math.tan(cam.fov*D/2); return {h,as,t,dist:Math.min(60,cells/(2*t*as))}; }
-function fence(x,z){ const {h,as,t,dist}=frame(), sn=Math.sin(PITCH), cs=Math.cos(PITCH), row=px=>{ const n=(1-2*px/h)*t; return n*dist/(n*cs-sn); }, k=Math.min(view.zoom,1.6), mid=(v,a,b)=>a>b?(a+b)/2:clamp(v,a,b);
+function frame(){ const h=Math.max(120,H-padB-padT), as=W/h, cells=(W<600?CELLS:W<900?W/50:clamp(13.5*Math.min(as,1.5),8,20))/view.zoom, t=Math.tan(cam.fov*D/2); return {h,as,t,dist:Math.min(95,cells/(2*t*as))}; }
+function fence(x,z){ const {h,as,t,dist}=frame(), sn=Math.sin(PITCH), cs=Math.cos(PITCH), row=px=>{ const n=(1-2*px/h)*t; return n*dist/(n*cs-sn); }, k=Math.min(view.zoom*(W<600?1.45:1),1.9), mid=(v,a,b)=>a>b?(a+b)/2:clamp(v,a,b);
   z=mid(z,-row(Math.min(h*.42,46+44*k)),BH-1-row(h-Math.min(h*.3,62+14*k)));
   const hw=(dist-Math.min(row(h),BH-.6-z)*cs)*t*as; return [mid(x,hw*(1-(W<900?92:150)/W),14-hw*(1-2*padR/W)),z]; }
 export function look(x,z,now=false){ grab=null; view.tx=x; view.tz=z; if(now) [view.x,view.z]=fence(x,z); }
