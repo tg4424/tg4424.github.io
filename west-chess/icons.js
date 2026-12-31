@@ -32,6 +32,9 @@ const P0={
  tap:`<path d="M26 40V14q0-6 5.500-6t5.500 6v16l12 3q7 2 6 9l-2 10q-1 6-8 6H33q-5 0-8-4L13 42q-3-4 1-7t8 1Z" fill="#fff"/>`,
  film:`<rect x="7" y="13" width="50" height="38" rx="6" fill="${P}"/><path d="M16 13v38M48 13v38M7 26h9M7 38h9M48 26h9M48 38h9" stroke-width="3"/><path d="M27 24l13 8-13 8Z" fill="${C}" stroke-width="3"/>`,
  phone:`<rect x="17" y="5" width="30" height="54" rx="6" fill="${C}"/><path d="M23 14h18v32H23Z" fill="${P}" stroke-width="3"/><path d="M31 53h2"/>`,
+ pals:`<circle cx="21" cy="27" r="10" fill="#ffd9b0"/><path d="M5 55q0-15 16-15t16 15Z" fill="${R}"/><path d="M6 20h30M13 19q1-11 8-11t8 11" fill="${B}"/><circle cx="45" cy="31" r="9" fill="#ffd9b0"/><path d="M31 57q0-14 14-14t14 14Z" fill="${P}"/><path d="M31 25h28M38 24q1-10 7-10t7 10" fill="${A}"/>`,
+ crown:`<path d="M8 50V18l13 12L32 10l11 20 13-12v32Z" fill="${A}"/>`,
+ share:`<path d="M32 40V8M20 19L32 7l12 12" fill="none" stroke="currentColor" stroke-width="7"/><path d="M18 28H11v27h42V28h-7" fill="none" stroke="currentColor" stroke-width="7"/>`,
  badge:`<path d="M32 4l7.5 13.5L55 18l-7 14 7 14-15.5.5L32 60l-7.5-13.5L9 46l7-14-7-14 15.5-.5Z" fill="${A}"/><circle cx="32" cy="32" r="10" fill="#ffe07a" stroke-width="3"/>`
 };
 export const ico=(k,c='')=>`<svg class="ico ${c}" viewBox="0 0 64 64" stroke="${I}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${P0[k]||''}</svg>`;
