@@ -346,7 +346,7 @@ function tell(ev,B,Z,v,X){ const out=[], see=j=>j===v||(j>=0&&((B.P[j].on&&WC.se
     else if(x.e==='boost'){ if(x.i===v) out.push(X.tBoost(X.B[x.b])); }
     else if(x.e==='hurt'){ if(x.why==='train'){ if(see(x.j)) out.push(wrap(x.j,X.tTrain(n(x.j),x.n,o(x.j)))); } else if(x.why==='ram'){ if(see(x.j)) out.push(wrap(x.j,X.tRam(n(x.j),x.n,o(x.j)))); } else if(x.why==='storm'){ if(see(x.j)) out.push(X.tStorm(n(x.j),o(x.j))); } else if(x.why==='boom'){ if(see(x.j)) out.push(wrap(x.j,X.tBoom(n(x.j),x.n,o(x.j)))); }
       else if(x.j===v&&x.why!==v){ const m=B.P[v], q=x.d?{w:x.w,x:m.x+x.d[0],y:m.y+x.d[1]}:B.P[x.why].x<0?{...B.P[x.why],x:Z.P[x.why].x,y:Z.P[x.why].y}:B.P[x.why]; out.push(wrap(v,X.hitMe(see(x.why)?n(x.why):X.unseen,side(X,q.x-m.x,q.y-m.y),X.W[q.w].by,x.n,m.shown?1:WEAPONS[q.w].ring?2:0))); }
-      else if(see(x.j)||see(x.why)){ const bow=WEAPONS[x.w||B.P[x.why].w].ring; out.push(wrap(x.j,X.tHit(bow&&!see(x.why)?'':n(x.why),see(x.j)?o(x.j):'',x.n))); } }
+      else if(see(x.j)||see(x.why)){ const bow=WEAPONS[x.w||B.P[x.why].w].ring; out.push(wrap(x.j,X.tHit(x.why<0?(bow?'':X.unseen):bow&&!see(x.why)?'':n(x.why),see(x.j)?o(x.j):'',x.n))); } }
     else if(x.e==='down') out.push(wrap(x.j,X.down(n(x.j),x.j===v,left)));
     else if(x.e==='fall'){ if(see(x.j)) out.push(wrap(x.j,X.tFall(n(x.j),x.j===v))); }
     else if(x.e==='rope'&&(see(x.i)||see(x.j))) out.push(WC.pal(B,x.i,x.j)?X.tPull(n(x.i),o(x.j)):wrap(x.j,X.tRope(n(x.i),o(x.j),x.j===v)));
