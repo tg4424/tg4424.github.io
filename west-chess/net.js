@@ -1,6 +1,6 @@
 // 好友開房的連線：叫伺服器做事（HTTP），和收別人的動作（即時頻道）。伺服器位址寫在 index.html 的 meta game-server
 const m=document.querySelector('meta[name="game-server"]'), C=window.WCNET||(m&&m.content?{url:m.content,key:m.dataset.key}:null);
-export const ready=()=>!!C&&/^http/.test(location.protocol)&&!/(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname);
+export const ready=()=>!!C&&(window.WCAPP||/^http/.test(location.protocol))&&!/(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname);
 export async function call(body,ms=12000){ const c=new AbortController(), t=setTimeout(()=>c.abort(),ms); let r; try{ const q=await fetch(C.url+'/functions/v1/west-room?forceFunctionRegion=ap-northeast-1',{method:'POST',body:JSON.stringify(body),signal:c.signal}); r=await q.json(); if(!q.ok&&!r.err) throw 0; }catch(e){ const x=new Error('net'); x.code='net'; throw x; }finally{ clearTimeout(t); } if(r.err){ const x=new Error(r.err); x.code=r.err; throw x; } return r; }
 let ws=null, topic='', cb=null, beat=0, again=0, n=0, tries=0, up=false;
 export const live=()=>up;
