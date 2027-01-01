@@ -22,6 +22,9 @@ export async function load(prog){
 /* 描邊和影子用的精簡版：貼在表面的小細節（縫線、鈕扣、眼睛）不描邊，也就不用再畫一次 */
 const slims=new WeakMap(); function slim(g){ let q=slims.get(g); if(q) return q; const c=g.attributes.color, ix=g.index; if(!c||c.itemSize<4||!ix){ slims.set(g,g); return g; } const out=[]; for(let i=0;i<ix.count;i+=3){ const a=ix.getX(i),b=ix.getX(i+1),d=ix.getX(i+2); if(c.getW(a)+c.getW(b)+c.getW(d)>.5) out.push(a,b,d); }
   q=new THREE.BufferGeometry(); for(const k in g.attributes) q.setAttribute(k,g.attributes[k]); for(const k in g.morphAttributes) q.morphAttributes[k]=g.morphAttributes[k]; q.morphTargetsRelative=g.morphTargetsRelative; q.setIndex(new THREE.BufferAttribute(new Uint16Array(out),1)); q.boundingSphere=g.boundingSphere; q.boundingBox=g.boundingBox; slims.set(g,q); return q; }
+/* 武器造型：每把武器一個檔，用到才載（lib 裡的名字是 武器+編號，例如 rifle3） */
+const skJ={}; export const hasSkins=w=>!!lib[w+'1'];
+export function loadSkins(w){ return skJ[w]??=(async()=>{ const r=await fetch(`skins-${w}.json`); if(!r.ok) throw new Error('skins '+r.status); const J=await r.json(), L=new GLTFLoader(); await Promise.all(Object.keys(J).map(async k=>{ const b=atob(J[k]), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); lib[w+k]=await L.parseAsync(u.buffer,''); })); })().catch(e=>{ delete skJ[w]; throw e; }); }
 const geo=(n,i=0)=>{ const a=[]; lib[n].scene.traverse(m=>m.isMesh&&a.push(m)); return a[i].geometry; };
 
 /* ---------- 画布 ---------- */
@@ -106,7 +109,8 @@ export class Unit{
     const o=SK.clone(lib[c].scene), k=c==='rider'?.70:.80; o.scale.setScalar(k); this.o=o; this.turn.add(o); this.k=k;
     const opt=ghost?{transparent:true,opacity:.45,fog}:{fog}, mat=this.mat=toon(opt), im=ink({w:.017,fog}), add=[]; this.mats.push(mat);
     o.traverse(m=>{ if(!m.isMesh) return; m.material=mat; m.castShadow=false; m.frustumCulled=false; if(ghost) return; const e=m.isSkinnedMesh?new THREE.SkinnedMesh(slim(m.geometry),im):new THREE.Mesh(slim(m.geometry),im); e.castShadow=true; if(m.isSkinnedMesh) e.bind(m.skeleton,m.bindMatrix); e.frustumCulled=false; add.push([m.parent,e]); }); add.forEach(([p,e])=>p.add(e));
-    this.wp=solid(w,ghost?0:.013,{...opt,gloss:fin?.95:w==='bow'?0:.4,...(fin?{color:fin,vc:false}:{})}); if(ghost) this.wp.traverse(m=>m.castShadow=false); this.wm=this.wp.children[0].material; o.getObjectByName('weapon').add(this.wp); this.head=o.getObjectByName('head'); this.hat=o.getObjectByName('hat');
+    this.arm=()=>{ const ar=this.ar, k=fin&&lib[w+fin]?w+fin:w; if(this.wp) this.wp.removeFromParent(); this.wp=solid(k,ghost?0:.013,{...opt,gloss:w==='bow'?0:.4}); if(ghost) this.wp.traverse(m=>m.castShadow=false); this.wm=this.wp.children[0].material; o.getObjectByName('weapon').add(this.wp); if(ar) this.wp.add(ar); if(k!==w&&par===scene) this.wp.scale.setScalar(1.22); }; // 棋盤上人很小，有造型的武器畫大一點（只影響外觀）
+    this.arm(); if(fin&&!lib[w+fin]) loadSkins(w).then(()=>{ if(!this.gone) this.arm(); },()=>{}); this.head=o.getObjectByName('head'); this.hat=o.getObjectByName('hat');
     if(w==='bow'){ this.ar=solid('arrow',.010,{fog}); this.ar.visible=false; this.wp.add(this.ar); }
     this.base=new THREE.Group(); const bg=geo('base'); const bm=toon({fog,color:TEAM[team]}); this.base.add(new THREE.Mesh(bg,bm)); if(!ghost) this.base.add(new THREE.Mesh(bg,ink({w:.022,fog}))); this.base.scale.set(.96,.9,.96); this.g.add(this.base); o.position.y=.075;
     this.mx=new THREE.AnimationMixer(o); this.acts={}; this.cur=null; this.yaw=this.yt=0; this.flash=0; this.set='idle'; this.play('idle'); this.mx.update(Math.random()*2); par.add(this.g); this.hatOn=true; this.y0=0;
@@ -126,7 +130,7 @@ export class Unit{
   hit(c=0xffffff){ const q=new THREE.Color(c); for(const m of [this.mat,this.wm]) m.uniforms.uFlash.value.set(q.r,q.g,q.b,1); this.flash=1; }
   top(){ return new V3(this.g.position.x,this.g.position.y+(this.c==='rider'?1.62:1.52)*this.g.scale.y,this.g.position.z); }
   muzzle(){ this.turn.updateWorldMatrix(true,true); return this.wp.localToWorld(new V3(0,.1,{colt:.75,rifle:1.15,shotgun:.9,bow:.3}[this.w])); }
-  drop(){ this.par.remove(this.g); this.mx.stopAllAction(); this.g.traverse(m=>{ if(m.isSkinnedMesh) m.skeleton.dispose(); }); }
+  drop(){ this.gone=true; this.par.remove(this.g); this.mx.stopAllAction(); this.g.traverse(m=>{ if(m.isSkinnedMesh) m.skeleton.dispose(); }); }
 }
 
 /* ---------- 地面标记 ---------- */
@@ -233,13 +237,18 @@ function buildLobby(){ const g=new THREE.Mesh(new THREE.CylinderGeometry(40,40,.
   ped=new THREE.Group(); const b=geo('base'); const m=new THREE.Mesh(b,toon({fog:false,color:TEAM[0]})), k=new THREE.Mesh(b,ink({w:.03,fog:false})); ped.add(m,k); ped.scale.set(1.75,1.6,1.75); ped.position.y=.0; g.position.y=-.20; lobby.add(ped);
   const sh=new THREE.Mesh(flat,new THREE.MeshBasicMaterial({map:T.puff(),color:0x7a3a1a,transparent:true,opacity:.4,depthWrite:false})); sh.scale.set(2.6,1,2.3); sh.position.y=-.02; lobby.add(sh); }
 export function setHero(c,w,team=0,fin=0){ if(hero&&hero.c===c&&hero.w===w&&hero.fin===fin){ hero.team!==team&&(ped.children[0].material.uniforms.uCol.value.set(TEAM[team]),hero.team=team); return; } const swap=hero&&hero.c===c; hero?.drop(); hero=new Unit(c,w,{par:lobby,fog:false,fin}); hero.team=team; ped.children[0].material.uniforms.uCol.value.set(TEAM[team]); hero.base.visible=false; hero.o.scale.setScalar(c==='rider'?.90:1.02); hero.o.position.y=.13; spin=0; hero.play(swap?'shoot':'cast',true,.05); }
+/* 造型頁：武器放大擺在台上轉，看得到細節 */
+let show=null; export function setShow(w,i){ const k=w?w+(i||''):''; if((show?show.k:'')===k) return; if(show){ lobby.remove(show.g); show=null; } if(hero) hero.g.visible=!w; if(!w) return; const g=new THREE.Group(), me=show={k,g}; lobby.add(g); spin=0;
+  const put=n=>{ if(show!==me) return; const m=solid(n,.016,{fog:false,gloss:w==='bow'?0:.4}); m.position.z=-({colt:.25,rifle:.24,shotgun:.16,bow:-.03}[w]); const s={colt:2.5,rifle:1.62,shotgun:1.95,bow:1.95}[w]; g.clear(); g.add(new THREE.Group().add(m)); g.scale.setScalar(s); g.position.y=w==='bow'?1.36:1.28; }; if(!i||lib[k]) put(k); else loadSkins(w).then(()=>put(k),()=>put(w)); }
 export const lobbyScene=()=>lobby; // 做宣傳圖用
 export function setMode(m){ mode3=m; }
 /* 头像：在画布上各渲染一次 */
 export function thumbs(){ const out={}, s=new THREE.Scene(), c=new THREE.PerspectiveCamera(22,1,.1,20), o=dpr; dpr=1; R.setPixelRatio(1); R.setSize(200,200,false); const shot=k=>{ R.render(s,c); out[k]=canvas.toDataURL('image/png'); };
   for(const n of ['gun','rider','hunter','lasso','miner','doc']){ const u=new Unit(n,'colt',{par:s,fog:false}); u.base.visible=false; u.wp.visible=false; u.yaw=u.yt=.38; u.tick(.01); const y=n==='rider'?1.24:1.16, d={gun:4.7,lasso:4.8,hunter:4.1,doc:4.1,rider:3.7}[n]||3.9, cx=n==='gun'||n==='lasso'?-.02:0; c.position.set(cx,y+.35,d); c.lookAt(cx,y,0); shot(n); u.drop(); }
-  for(const w of ['colt','rifle','shotgun','bow']){ const m=solid(w,.014,{fog:false,gloss:.4}); const g=new THREE.Group(); g.add(m); const z={colt:.25,rifle:.27,shotgun:.20,bow:.0}[w]; m.position.set(0,0,-z); g.rotation.set(0,-Math.PI/2+.25,.0); const h=new THREE.Group(); h.add(g); h.rotation.z=w==='bow'?-.35:.38; s.add(h); const d={colt:2.9,rifle:4.4,shotgun:3.7,bow:3.4}[w]; c.position.set(0,.05,d); c.lookAt(0,.03,0); shot(w); s.remove(h); }
+  for(const w of ['colt','rifle','shotgun','bow']) gunShot(w,w,s,c,shot);
   dpr=o; return out; }
+export function skinThumbs(w,q=1){ if(filmOn) return null; const out=[], s=new THREE.Scene(), c=new THREE.PerspectiveCamera(22,1.5,.1,20); R.setPixelRatio(q); R.setSize(300,200,false); for(let i=0;i<6;i++) if(lib[i?w+i:w]) gunShot(i?w+i:w,w,s,c,()=>{ R.render(s,c); out[i]=canvas.toDataURL('image/png'); },1); R.setPixelRatio(dpr); R.setSize(W,H,false); return out; } // 呼叫後畫布會回到原本大小
+function gunShot(n,w,s,c,shot,wide){ const m=solid(n,.014,{fog:false,gloss:.4}); const g=new THREE.Group(); g.add(m); const z={colt:.25,rifle:.27,shotgun:.20,bow:.0}[w]; m.position.set(0,0,-z); g.rotation.set(0,-Math.PI/2+.25,.0); const h=new THREE.Group(); h.add(g); h.rotation.z=w==='bow'?-.35:.38; s.add(h); const d={colt:2.9,rifle:4.4,shotgun:3.7,bow:3.4}[w]; if(wide){ h.rotation.z=w==='bow'?-1.25:.20; h.rotation.x=.16; g.rotation.y=-Math.PI/2+.42; } c.position.set(0,.05,d); c.lookAt(0,.03,0); if(wide){ c.rotation.set(0,0,0); h.updateMatrixWorld(true); const b=new THREE.Box3().setFromObject(h,true), q=b.getCenter(new V3()), z=b.getSize(new V3()), t=Math.tan(11*D)*.94; c.position.set(q.x,q.y,Math.max(z.y/2/t,z.x/2/t/1.5)+q.z+z.z*.25); } shot(n); s.remove(h); }
 
 /* ---------- 主循环 ---------- */
 export const units=new Set(); let onFrame=()=>{}; export const setFrame=f=>onFrame=f;
@@ -247,7 +256,7 @@ let last=0, acc=0, cnt=0, t50=0; export const stat={speed:1,pace:1,fps:0,calls:0
 export function loop(t){ requestAnimationFrame(loop); if(document.hidden) return; let dt=Math.min(.1,(t-last)/1000||.016); last=t; dt*=stat.speed*stat.pace; if(hold>0){ hold-=dt*1000/stat.pace; dt*=.05; } kick=Math.max(0,kick-dt*4.5); if(halo) halo.a.scale.setScalar(.62+.12*Math.sin(t/140)); aimMat[0].opacity=.30+.12*Math.sin(t/70); aimMat[1].opacity=.52+.26*Math.sin(t/55); if(warnM) warnM.opacity=.34+.20*Math.sin(t/170); FOG.time.value=t/1000;
   for(const o of [...run]){ o.t+=dt*1000; const k=Math.min(1,o.t/o.ms); o.f(k); if(k>=1){ run.delete(o); o.r(); } } shake=Math.max(0,shake-dt*.9);
   acc+=dt; if(++cnt===50){ stat.fps=50/((t-t50)/1000); t50=t; acc=cnt=0; if(!filmOn&&stat.fps<34&&!navigator.webdriver){ if(++slow>=2){ slow=0; if(dpr>1.3){ dpr=Math.max(1.25,dpr-.35); R.setPixelRatio(dpr); R.setSize(W,H,false); } else if(sun.castShadow){ sun.castShadow=false; } } } else slow=0; } // 手机慢就自动降清晰度
-  if(mode3==='lobby'){ if(!hero) return; hero.yt=.32+spin; hero.tick(dt); const a=W/Math.max(H,1), [T,Rr,B,L]=lbox, w=Math.max(60,W-L-Rr), h=Math.max(60,H-T-B), t=2*Math.tan(13*D), z=Math.max(3.05*H/h/t,2.75*W/w/t/a), e=lnow?1-Math.exp(-dt*9):1; lnow=lnow||[0,0,0]; [z,L+w/2-W/2,T+h/2-H/2].forEach((v,i)=>{ lnow[i]+=(v-lnow[i])*e; }); lcam.aspect=a; lcam.position.set(0,1.9,lnow[0]); lcam.lookAt(0,1.12,0); lcam.setViewOffset(W,H,-lnow[1],-lnow[2],W,H); lcam.updateProjectionMatrix(); R.render(lobby,lcam); return; }
+  if(mode3==='lobby'){ if(!hero) return; hero.yt=.32+spin; hero.tick(dt); if(show){ hero.g.visible=false; show.g.rotation.set(.10,-Math.PI/2+.5+spin+.55*Math.sin(FOG.time.value/1.5),0); show.g.children[0]&&(show.g.children[0].rotation.x=show.k.startsWith('bow')?0:-.16); } const a=W/Math.max(H,1), [T,Rr,B,L]=lbox, w=Math.max(60,W-L-Rr), h=Math.max(60,H-T-B), t=2*Math.tan(13*D), z=Math.max(3.05*H/h/t,2.75*W/w/t/a), e=lnow?1-Math.exp(-dt*9):1; lnow=lnow||[0,0,0]; [z,L+w/2-W/2,T+h/2-H/2].forEach((v,i)=>{ lnow[i]+=(v-lnow[i])*e; }); lcam.aspect=a; lcam.position.set(0,1.9,lnow[0]); lcam.lookAt(0,1.12,0); lcam.setViewOffset(W,H,-lnow[1],-lnow[2],W,H); lcam.updateProjectionMatrix(); R.render(lobby,lcam); return; }
   const e=1-Math.exp(-dt*6); if(!grab){ const [fx,fz]=fence(view.tx,view.tz); view.x+=(fx-view.x)*e; view.z+=(fz-view.z)*e; } aim(); stepFog(dt); stepDust(t/1000); for(const u of units) u.tick(dt); const pz=.92+.08*Math.sin(t/160); for(const [s,b] of pulse) s.scale.setScalar(b*pz);
   sun.target.position.set(view.x,0,view.z-1); sun.position.copy(sun.target.position).addScaledVector(SUN,20); onFrame(); R.info.reset?.(); R.render(scene,cam); if(after) after(canvas); stat.calls=R.info.render.calls; stat.tris=R.info.render.triangles; }
 export {V3};
